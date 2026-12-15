@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAPSULE by LE2NY — modélisation de micros sans latence</title>
+<meta name="description" content="CAPSULE : plugin VST3 / AU de modélisation de micros, zéro latence. 33 micros, Mac et Windows.">
+<style>
+@font-face { font-family: "Marker"; src: url("assets/PermanentMarker-Regular.ttf"); font-display: swap; }
+@font-face { font-family: "Hand"; src: url("assets/PatrickHand-Regular.ttf"); font-display: swap; }
+:root {
+  --ink: #111; --grey: #666; --pink: #F7B8C8; --mint: #B8EBD0; --lav: #CDBEF2; --peach: #FFCFA8;
+  --sky: #B5DDF7; --lemon: #F9EFA0; --coral: #FFB3A7; --sage: #CFE3B5;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #fff; color: var(--ink); font-family: "Hand", "Comic Sans MS", cursive; font-size: 21px; line-height: 1.45; overflow-x: hidden; }
+h1, h2, h3, .marker { font-family: "Marker", "Hand", cursive; font-weight: normal; letter-spacing: .5px; }
+a { color: inherit; }
+section { padding: 90px 24px; max-width: 1100px; margin: 0 auto; position: relative; }
+
+/* contour "feutre" tremble */
+.sk { position: relative; isolation: isolate; }
+.sk::before { content: ""; position: absolute; inset: 0; border: 4.5px solid var(--ink); border-radius: var(--r, 18px); filter: url(#wobble); z-index: 1; pointer-events: none; }
+.sk::after { content: ""; position: absolute; inset: 0; transform: translate(6px, 5px); border-radius: var(--r, 18px); background: var(--fill, var(--pink)); filter: url(#wobble2); z-index: -1; }
+
+/* ---------- titre ---------- */
+header.hero { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 40px 20px 60px; }
+.hero h1 { font-size: clamp(64px, 13vw, 150px); margin: 0; line-height: 1; filter: url(#wobble); }
+.hero .by { font-size: clamp(22px, 3vw, 30px); color: #555; margin-top: 4px; }
+.hero .tag { font-size: clamp(22px, 3vw, 30px); margin: 26px 0 8px; }
+.hero .tag span { background: var(--lemon); padding: 0 8px; border-radius: 8px; }
+.hero .mics { display: flex; gap: clamp(6px, 2vw, 26px); align-items: flex-end; margin-top: 34px; }
+.hero .mics svg { width: clamp(46px, 8vw, 96px); height: auto; }
+.hero .mics .big svg { width: clamp(78px, 13vw, 150px); }
+.scroll-hint { margin-top: 30px; font-size: 18px; color: var(--grey); animation: bob 1.6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(8px); } }
+
+/* ---------- reveal au scroll (rebond) ---------- */
+.reveal { opacity: 0; transform: translateY(40px) scale(.96); }
+.reveal.in { opacity: 1; transform: none; transition: opacity .5s ease, transform .7s cubic-bezier(.34, 1.8, .64, 1); }
+/* trait qui se dessine */
+svg.draw path[stroke] { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); }
+svg.draw path[fill]:not([fill="none"]) { opacity: 0; }
+svg.draw.go path[stroke] { animation: drawline 1.3s ease forwards; }
+svg.draw.go path[fill]:not([fill="none"]) { animation: fillin .5s ease forwards .8s; }
+@keyframes drawline { to { stroke-dashoffset: 0; } }
+@keyframes fillin { to { opacity: 1; } }
+
+/* ---------- présentation ---------- */
+h2 { font-size: clamp(36px, 5.5vw, 56px); margin: 0 0 14px; }
+.lead { font-size: 24px; max-width: 760px; }
+.shot { margin: 40px auto 10px; --r: 14px; --fill: var(--sky); max-width: 1040px; }
+.shot img { display: block; width: 100%; height: auto; border-radius: 14px; position: relative; z-index: 0; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 30px; margin-top: 60px; }
+.feat { padding: 24px 24px 20px; --r: 20px; background: #fff; }
+.feat h3 { font-size: 24px; margin: 0 0 6px; }
+.feat p { margin: 0; color: #333; }
+
+/* ---------- carrousel ---------- */
+.carousel { margin-top: 70px; text-align: center; user-select: none; }
+.stage { position: relative; height: 380px; touch-action: pan-y; cursor: grab; }
+.stage .m { position: absolute; left: 50%; top: 0; width: 200px; transition: transform .45s cubic-bezier(.34, 1.5, .64, 1), opacity .35s; cursor: pointer; }
+.stage .m svg { width: 200px; height: 320px; display: block; }
+.carousel .name { font-family: "Marker", cursive; font-size: 32px; margin-top: 4px; min-height: 46px; }
+.carousel .fam { color: var(--grey); }
+.tabs { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+.tabs button, .arrow { font: inherit; background: none; border: 0; cursor: pointer; color: var(--ink); }
+.tabs button { padding: 4px 16px; font-size: 20px; border-radius: 12px; }
+.tabs button.on { font-family: "Marker", cursive; }
+.tabs button.on.sk::after { --fill: inherit; }
+.arrow { position: absolute; top: 140px; font-family: "Marker", cursive; font-size: 54px; z-index: 5; padding: 10px; }
+.arrow.l { left: 0; } .arrow.r { right: 0; }
+
+/* ---------- bulles ---------- */
+.bubbles { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 46px 34px; margin-top: 40px; }
+.bubble { padding: 24px 26px; --r: 26px; font-size: 23px; }
+.bubble .tail { position: absolute; bottom: -26px; left: 46px; width: 40px; height: 30px; z-index: 2; }
+.bubble:nth-child(even) { transform: rotate(1.2deg); } .bubble:nth-child(odd) { transform: rotate(-1deg); }
+.bubble.in:nth-child(even) { transform: rotate(1.2deg); } .bubble.in:nth-child(odd) { transform: rotate(-1deg); }
+
+/* ---------- téléchargement ---------- */
+.dl { text-align: center; }
+#arrowDraw { width: min(280px, 60vw); height: 220px; display: block; margin: 0 auto 10px; }
+.buttons { display: flex; gap: 34px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.btn { display: inline-block; text-decoration: none; padding: 20px 34px; font-family: "Marker", cursive; font-size: 28px; --r: 18px; transition: transform .2s; }
+.btn small { display: block; font-family: "Hand", cursive; font-size: 17px; color: #444; }
+.btn:hover { transform: translateY(-4px) rotate(-1.5deg); }
+.btn.pop { animation: pop .7s cubic-bezier(.34, 2.2, .64, 1) both; }
+@keyframes pop { from { transform: scale(0); } to { transform: none; } }
+.note { color: var(--grey); font-size: 18px; margin-top: 26px; }
+
+/* ---------- contact / pied ---------- */
+footer { text-align: center; padding: 60px 24px 50px; }
+.contact { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; margin: 20px 0 40px; }
+.contact a { text-decoration: none; padding: 12px 22px; --r: 14px; font-size: 22px; }
+.copy { color: var(--grey); font-size: 17px; }
+.line { height: 14px; margin: 0 auto; max-width: 1000px; }
+
+@media (max-width: 640px) {
+  section { padding: 64px 18px; }
+  .stage { height: 300px; }
+  .stage .m, .stage .m svg { width: 150px; } .stage .m svg { height: 240px; }
+  .arrow { top: 100px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+  svg.draw path[stroke] { stroke-dasharray: none; stroke-dashoffset: 0; }
+  svg.draw path[fill] { opacity: 1 !important; }
+}
+</style>
+</head>
+<body>
+<!-- filtres "trait de feutre" -->
+<svg width="0" height="0" style="position:absolute">
+  <filter id="wobble"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter>
+  <filter id="wobble2"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="9"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>
+</svg>
+
+<!-- 1. TITRES -->
+<header class="hero">
+  <h1>CAPSULE</h1>
+  <div class="by">by LE2NY</div>
+  <p class="tag">Le micro de tes rêves, <span>zéro latence</span>.</p>
+  <div class="mics" id="heroMics"></div>
+  <div class="scroll-hint">↓ fais défiler ↓</div>
+</header>
+
+<!-- 2. PRÉSENTATION -->
+<section id="presentation">
+  <h2 class="reveal">C'est quoi CAPSULE&nbsp;?</h2>
+  <p class="lead reveal">Un plugin VST3 / AU qui transforme ton micro en un autre. Tu dis à CAPSULE avec quoi tu enregistres, tu choisis le micro que tu veux entendre, et il fait le reste — sans ajouter la moindre latence, même en live.</p>
+  <div class="shot sk reveal"><img src="assets/capsule-interface.png" alt="Interface du plugin CAPSULE" loading="lazy"></div>
+
+  <div class="features">
+    <div class="feat sk reveal" style="--fill:var(--pink)"><h3>33 micros</h3><p>Lampes, studio, dynamiques, rubans : des légendes vintage aux Aston d'aujourd'hui.</p></div>
+    <div class="feat sk reveal" style="--fill:var(--mint)"><h3>Ton micro retiré d'abord</h3><p>16 micros de home studio (ST1 MK2, NT1, SM7B, AT2020…) neutralisés avant la transformation.</p></div>
+    <div class="feat sk reveal" style="--fill:var(--lav)"><h3>Proximité réaliste</h3><p>Cardio, omni, figure en 8 et distance en cm. Mode simple ou mode pro.</p></div>
+    <div class="feat sk reveal" style="--fill:var(--peach)"><h3>Préampli & lampe</h3><p>Clean, tube, brit, US + drive, avec des saturations propres, sans sur-échantillonnage.</p></div>
+    <div class="feat sk reveal" style="--fill:var(--lemon)"><h3>A/B à volume égal</h3><p>Compare avec ton micro brut au même volume perçu : ton oreille n'est pas trompée.</p></div>
+    <div class="feat sk reveal" style="--fill:var(--sky)"><h3>0 latence</h3><p>Uniquement des filtres à phase minimale. Rien à compenser dans ton DAW.</p></div>
+  </div>
+
+  <div class="carousel reveal" id="carousel">
+    <h2>Fais défiler les micros</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="stage" id="stage">
+      <button class="arrow l" id="prev" aria-label="Micro précédent">‹</button>
+      <button class="arrow r" id="next" aria-label="Micro suivant">›</button>
+    </div>
+    <div class="name" id="micName"></div>
+    <div class="fam" id="micFam"></div>
+  </div>
+</section>
+
+<!-- 3. POURQUOI TU VAS L'AIMER -->
+<section id="aimer">
+  <h2 class="reveal">Pourquoi tu vas l'aimer</h2>
+  <div class="bubbles">
+    <div class="bubble sk reveal" style="--fill:var(--pink)">Super simple : deux clics et ta voix sonne comme sur un C800G.<svg class="tail" viewBox="0 0 40 30"><path d="M4 2 L18 28 L30 2" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="round"/></svg></div>
+    <div class="bubble sk reveal" style="--fill:var(--mint)">Tu entends tout de suite la différence avec le bouton A/B, au même volume.<svg class="tail" viewBox="0 0 40 30"><path d="M4 2 L18 28 L30 2" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="round"/></svg></div>
+    <div class="bubble sk reveal" style="--fill:var(--lav)">Zéro latence : tu peux chanter à travers en direct, avec ton autotune.<svg class="tail" viewBox="0 0 40 30"><path d="M4 2 L18 28 L30 2" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="round"/></svg></div>
+    <div class="bubble sk reveal" style="--fill:var(--peach)">Des micros à plusieurs milliers d'euros, sur ton bureau de home studio.<svg class="tail" viewBox="0 0 40 30"><path d="M4 2 L18 28 L30 2" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="round"/></svg></div>
+  </div>
+</section>
+
+<!-- 4. TÉLÉCHARGEMENT -->
+<section id="download" class="dl">
+  <h2 class="reveal">Télécharge CAPSULE</h2>
+  <svg id="arrowDraw" viewBox="0 0 280 220" fill="none" stroke="#111" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M40 20 C 150 10, 230 60, 190 110 C 160 150, 90 120, 120 90 C 150 60, 200 120, 150 190"/>
+    <path d="M118 168 L150 194 L170 160"/>
+  </svg>
+  <div class="buttons" id="buttons">
+    <a class="btn sk" style="--fill:var(--pink)" href="https://github.com/lennyvaccaro-star/CAPSULE---BY-LE2NY/releases/latest/download/CAPSULE-Mac.zip">Mac<small>VST3 + AU · Intel & Apple Silicon</small></a>
+    <a class="btn sk" style="--fill:var(--sky)" href="https://github.com/lennyvaccaro-star/CAPSULE---BY-LE2NY/releases/latest/download/CAPSULE-Windows.zip">Windows<small>VST3 · 64 bits</small></a>
+  </div>
+  <p class="note">Le zip contient une notice d'installation. Sur Mac, le plugin n'est pas notarié par Apple : suis la notice pour l'autoriser.</p>
+</section>
+
+<!-- 5. CONTACTS + COPYRIGHT -->
+<footer>
+  <svg class="line" viewBox="0 0 1000 14" preserveAspectRatio="none"><path d="M5 7 C 250 2, 500 12, 995 6" stroke="#111" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>
+  <h2 class="reveal" style="margin-top:40px">Contact</h2>
+  <div class="contact reveal">
+    <a class="sk" style="--fill:var(--lemon)" href="mailto:velourslabel@gmail.com">✉ velourslabel@gmail.com</a>
+    <a class="sk" style="--fill:var(--coral)" href="https://instagram.com/velourslabel" target="_blank" rel="noopener">◎ @velourslabel</a>
+  </div>
+  <p class="copy">© 2026 VELOURS — CAPSULE by LE2NY. Tous droits réservés.</p>
+</footer>
+
+<script>
+(async function () {
+  const FAM = ["TUBE", "STUDIO", "DYNAMIC", "RIBBON"];
+  const FAMCOL = { TUBE: "var(--pink)", STUDIO: "var(--sky)", DYNAMIC: "var(--sage)", RIBBON: "var(--lav)" };
+  let mics = [];
+  try { mics = await (await fetch("assets/mics/mics.json")).json(); } catch (e) { return; }
+  const svgText = {};
+  await Promise.all(mics.map(async m => { svgText[m.id] = await (await fetch(`assets/mics/${m.id}.svg`)).text(); }));
+  const makeSvg = (id, draw) => {
+    const d = document.createElement("div"); d.innerHTML = svgText[id];
+    const s = d.firstElementChild;
+    if (draw) prepareDraw(s);
+    return s;
+  };
+  function prepareDraw(s) {
+    s.classList.add("draw");
+    s.querySelectorAll("path[stroke]").forEach(p => {
+      try { p.style.setProperty("--len", Math.ceil(p.getTotalLength ? 2000 : 2000)); } catch (e) {}
+    });
+  }
+
+  // micros du titre, qui se dessinent
+  const hero = document.getElementById("heroMics");
+  ["rca44", "c12", "c800g", "sm7b", "origin"].forEach((id, i) => {
+    const w = document.createElement("div"); if (i === 2) w.className = "big";
+    const s = makeSvg(id, true); w.appendChild(s); hero.appendChild(w);
+    requestAnimationFrame(() => {
+      s.querySelectorAll("path[stroke]").forEach(p => p.style.setProperty("--len", Math.ceil(p.getTotalLength())));
+      setTimeout(() => s.classList.add("go"), 250 + i * 180);
+    });
+  });
+
+  // carrousel interactif
+  const stage = document.getElementById("stage"), nameEl = document.getElementById("micName"), famEl = document.getElementById("micFam");
+  const tabs = document.getElementById("tabs");
+  const nodes = mics.map((m, i) => {
+    const el = document.createElement("div"); el.className = "m"; el.appendChild(makeSvg(m.id, false));
+    el.addEventListener("click", () => { if (i !== cur) go(i); });
+    stage.appendChild(el); return el;
+  });
+  FAM.forEach(f => {
+    const b = document.createElement("button"); b.textContent = f; b.dataset.f = f;
+    b.style.setProperty("--fill", FAMCOL[f]);
+    b.addEventListener("click", () => go(mics.findIndex(m => m.family === f)));
+    tabs.appendChild(b);
+  });
+  let cur = 2;
+  const N = mics.length, wrap = d => ((d % N) + N + N / 2) % N - N / 2;
+  function layout() {
+    const small = innerWidth < 640, X = small ? [0, 110, 190] : [0, 190, 330];
+    nodes.forEach((el, i) => {
+      const d = wrap(i - cur), a = Math.abs(d);
+      const sc = a < 1 ? 1 : a < 2 ? .72 : .58, x = Math.sign(d) * (a < 1 ? 0 : a < 2 ? X[1] : X[2]);
+      el.style.opacity = a > 2.5 ? 0 : a < 1 ? 1 : a < 2 ? .75 : .4;
+      el.style.zIndex = 10 - Math.round(a);
+      el.style.pointerEvents = a > 2.5 ? "none" : "auto";
+      el.style.transform = `translateX(calc(-50% + ${x}px)) translateY(${(1 - sc) * 120}px) scale(${sc})`;
+    });
+    nameEl.textContent = mics[cur].name;
+    famEl.textContent = mics[cur].family;
+    [...tabs.children].forEach(b => { const on = b.dataset.f === mics[cur].family; b.classList.toggle("on", on); b.classList.toggle("sk", on); });
+  }
+  function go(i) { cur = ((i % N) + N) % N; layout(); }
+  document.getElementById("prev").onclick = () => go(cur - 1);
+  document.getElementById("next").onclick = () => go(cur + 1);
+  let sx = null;
+  stage.addEventListener("pointerdown", e => { sx = e.clientX; });
+  addEventListener("pointerup", e => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) go(cur + (dx < 0 ? 1 : -1)); });
+  addEventListener("keydown", e => { if (e.key === "ArrowLeft") go(cur - 1); if (e.key === "ArrowRight") go(cur + 1); });
+  addEventListener("resize", layout);
+  layout();
+
+  // apparitions au scroll
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .15 });
+  document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+
+  // dernière animation : la flèche se dessine puis les boutons surgissent
+  const arrow = document.getElementById("arrowDraw");
+  arrow.querySelectorAll("path").forEach(p => { const L = Math.ceil(p.getTotalLength()); p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
+  const io2 = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    io2.disconnect();
+    const ps = arrow.querySelectorAll("path");
+    ps[0].animate([{ strokeDashoffset: ps[0].style.strokeDashoffset }, { strokeDashoffset: 0 }], { duration: 1100, easing: "ease-in-out", fill: "forwards" });
+    ps[1].animate([{ strokeDashoffset: ps[1].style.strokeDashoffset }, { strokeDashoffset: 0 }], { duration: 300, delay: 1050, fill: "forwards" });
+    document.querySelectorAll("#buttons .btn").forEach((b, i) => {
+      b.addEventListener("animationend", () => { b.classList.remove("pop"); b.style.transform = ""; }, { once: true });
+      setTimeout(() => b.classList.add("pop"), 1350 + i * 160);
+    });
+  }), { threshold: .5 });
+  document.querySelectorAll("#buttons .btn").forEach(b => b.style.transform = "scale(0)");
+  io2.observe(arrow);
+})();
+</script>
+</body>
+</html>
