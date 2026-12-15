@@ -34,8 +34,8 @@ jobs:
         with:
           name: CAPSULE-Mac
           path: CAPSULE-Mac.zip
-      - name: Publish to release (tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish to release v1.0.0
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           files: CAPSULE-Mac.zip
@@ -60,8 +60,8 @@ jobs:
         with:
           name: CAPSULE-Windows
           path: CAPSULE-Windows.zip
-      - name: Publish to release (tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish to release v1.0.0
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           files: CAPSULE-Windows.zip
