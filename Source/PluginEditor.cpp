@@ -420,7 +420,7 @@ void CapsuleEditor::paint (juce::Graphics& g)
     // titre
     txt ("CAPSULE", 34, 62, F.m (46), juce::Justification::left);
     const float titleW = juce::GlyphArrangement::getStringWidth (F.m (46), "CAPSULE");
-    txt ("by LE2NY", 34 + titleW + 8, 62, F.h (20), juce::Justification::left, juce::Colour (0xFF555555));
+    txt ("by LE2NY", 34 + titleW + 1, 62, F.h (20), juce::Justification::left, juce::Colour (0xFF555555));
     txt ("MY MIC", 700, 40, F.m (16), juce::Justification::left);
 
     // onglets de familles
