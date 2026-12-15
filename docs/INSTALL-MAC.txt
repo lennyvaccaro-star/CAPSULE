@@ -1,0 +1,7 @@
+CAPSULE by LE2NY - installation Mac
+
+1. Copie CAPSULE.vst3 dans  /Library/Audio/Plug-Ins/VST3/
+   Copie CAPSULE.component dans  /Library/Audio/Plug-Ins/Components/
+2. Le plugin n'est pas notarie par Apple (usage perso). Ouvre le Terminal et tape :
+   sudo xattr -cr /Library/Audio/Plug-Ins/VST3/CAPSULE.vst3 /Library/Audio/Plug-Ins/Components/CAPSULE.component
+3. Dans FL Studio : Options > Manage plugins > Find more plugins.

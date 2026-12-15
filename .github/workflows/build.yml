@@ -1,0 +1,77 @@
+name: Build CAPSULE
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  mac:
+    name: Mac (VST3 + AU, Intel + Apple Silicon)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Build
+        run: cmake --build build --config Release --target CAPSULE_VST3 CAPSULE_AU -- -quiet
+      - name: Sign (ad-hoc) and package
+        run: |
+          mkdir -p out
+          cp -R build/CAPSULE_artefacts/Release/VST3/CAPSULE.vst3 out/
+          cp -R build/CAPSULE_artefacts/Release/AU/CAPSULE.component out/
+          codesign --force --deep -s - out/CAPSULE.vst3
+          codesign --force --deep -s - out/CAPSULE.component
+          cp docs/INSTALL-MAC.txt out/
+          cd out && zip -qry ../CAPSULE-Mac.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CAPSULE-Mac
+          path: CAPSULE-Mac.zip
+
+  windows:
+    name: Windows (VST3)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build
+        run: cmake --build build --config Release --target CAPSULE_VST3
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item -Recurse build/CAPSULE_artefacts/Release/VST3/CAPSULE.vst3 out/
+          Copy-Item docs/INSTALL-WINDOWS.txt out/
+          Compress-Archive -Path out/* -DestinationPath CAPSULE-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CAPSULE-Windows
+          path: CAPSULE-Windows.zip
+
+  tests:
+    name: Tests du moteur audio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & run DSP tests
+        run: |
+          g++ -O2 -std=c++17 -ISource Tests/DspTest.cpp -o dsptest
+          ./dsptest
+
+  release:
+    name: Release (sur tag v*)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ mac, windows, tests ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            CAPSULE-Mac/CAPSULE-Mac.zip
+            CAPSULE-Windows/CAPSULE-Windows.zip

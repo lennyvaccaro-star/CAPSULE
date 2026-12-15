@@ -1,0 +1,4 @@
+CAPSULE by LE2NY - installation Windows
+
+1. Copie le dossier CAPSULE.vst3 dans  C:\Program Files\Common Files\VST3\
+2. Dans FL Studio : Options > Manage plugins > Find more plugins.
